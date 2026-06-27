@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NutriPlan - Meals &amp; Recipes</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <div id="sidebar"></div>
+    <main class="main">
+      <div class="topbar" id="topbar"></div>
+      <div class="content">
+
+        <div class="search-bar">
+          <span id="searchIcon"></span>
+          <input id="searchInput" type="text" placeholder="Search recipes by name, ingredient, or cuisine..." />
+        </div>
+
+        <div class="section-title">Filter by Cuisine</div>
+        <div class="chips" id="cuisineChips"></div>
+
+        <div class="section-title">Browse by Meal Type</div>
+        <div class="section-sub">Find the perfect recipe for any time of day</div>
+        <div class="mealtypes" id="mealTypes"></div>
+
+        <div class="recipes-head">
+          <div>
+            <div class="section-title" style="margin:0">All Recipes</div>
+            <div class="section-sub" id="recipeCount" style="margin:0">Loading recipes...</div>
+          </div>
+        </div>
+        <div id="recipeArea"><div class="loading">Loading recipes...</div></div>
+
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+  (function () {
+    const { MealService, Icons, mountShell } = window.NutriPlan;
+    const meals = new MealService();
+    mountShell({ active: 'meals', title: 'Meals & Recipes', subtitle: 'Discover delicious and nutritious recipes tailored for you' });
+    document.querySelector('#searchIcon').innerHTML = Icons.search;
+
+    const mealTypeColors = {
+      Beef: '#ef4444', Chicken: '#f59e0b', Dessert: '#ec4899', Lamb: '#f97316',
+      Miscellaneous: '#64748b', Pasta: '#eab308', Pork: '#f43f5e', Seafood: '#0ea5e9',
+      Side: '#14b8a6', Starter: '#8b5cf6', Vegan: '#22c55e', Vegetarian: '#84cc16',
+    };
+
+    function cardHtml(m) {
+      return `<a class="recipe-card" href="meal.html?id=${m.idMeal}">
+        <div class="recipe-card__img">
+          <img src="${m.strMealThumb}" alt="${m.strMeal}" loading="lazy" />
+          <div class="recipe-card__badges">
+            ${m.strCategory ? `<span class="badge badge--cat">${m.strCategory}</span>` : ''}
+            ${m.strArea ? `<span class="badge badge--area">${m.strArea}</span>` : ''}
+          </div>
+        </div>
+        <div class="recipe-card__body">
+          <h4>${m.strMeal}</h4>
+          <p>${(m.strInstructions || '').slice(0, 90)}...</p>
+          <div class="recipe-card__meta">
+            <span>${Icons.servings} ${m.strCategory || 'Recipe'}</span>
+            <span>${m.strArea || ''}</span>
+          </div>
+        </div>
+      </a>`;
+    }
+
+    function render(list) {
+      const area = document.querySelector('#recipeArea');
+      const count = document.querySelector('#recipeCount');
+      if (!list.length) {
+        area.innerHTML = `<div class="empty"><div class="icon">&#128269;</div><b>No recipes found</b><small>Try a different search term or cuisine.</small></div>`;
+        count.textContent = 'No recipes';
+        return;
+      }
+      count.textContent = `Showing ${list.length} recipe${list.length > 1 ? 's' : ''}`;
+      area.innerHTML = `<div class="grid">${list.map(cardHtml).join('')}</div>`;
+    }
+
+    async function loadCuisines() {
+      const areas = await meals.areas();
+      const wrap = document.querySelector('#cuisineChips');
+      wrap.innerHTML = `<button class="chip active" data-area="">All Cuisines</button>` +
+        areas.slice(0, 12).map(a => `<button class="chip" data-area="${a}">${a}</button>`).join('');
+      wrap.addEventListener('click', async (e) => {
+        const btn = e.target.closest('.chip'); if (!btn) return;
+        wrap.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+        btn.classList.add('active');
+        const area = btn.dataset.area;
+        if (!area) return loadDefault();
+        document.querySelector('#recipeArea').innerHTML = '<div class="loading">Loading...</div>';
+        const data = await meals._get('/filter.php?a=' + encodeURIComponent(area));
+        render(data.meals || []);
+      });
+    }
+
+    async function loadMealTypes() {
+      const cats = await meals.categories();
+      const wrap = document.querySelector('#mealTypes');
+      wrap.innerHTML = cats.map(c => {
+        const color = mealTypeColors[c.strCategory] || '#16a34a';
+        return `<a class="mealtype" href="meal.html" onclick="filterCat('${c.strCategory}');return false;">
+          <span class="dot" style="background:${color}">&#127860;</span>${c.strCategory}</a>`;
+      }).join('');
+    }
+
+    window.filterCat = async (cat) => {
+      window.scrollTo({ top: 9999, behavior: 'smooth' });
+      document.querySelector('#recipeArea').innerHTML = '<div class="loading">Loading...</div>';
+      const list = await meals.byCategory(cat);
+      // enrich with category/area is not in filter results, so set category label
+      render(list.map(m => ({ ...m, strCategory: cat })));
+    };
+
+    async function loadDefault() {
+      const list = await meals.search('chicken');
+      render(list);
+    }
+
+    let timer;
+    document.querySelector('#searchInput').addEventListener('input', (e) => {
+      clearTimeout(timer);
+      const q = e.target.value.trim();
+      timer = setTimeout(async () => {
+        if (!q) return loadDefault();
+        document.querySelector('#recipeArea').innerHTML = '<div class="loading">Searching...</div>';
+        render(await meals.search(q));
+      }, 350);
+    });
+
+    loadCuisines();
+    loadMealTypes();
+    loadDefault();
+  })();
+  </script>
+</body>
+</html>

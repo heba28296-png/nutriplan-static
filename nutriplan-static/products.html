@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NutriPlan - Product Scanner</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <div id="sidebar"></div>
+    <main class="main">
+      <div class="topbar" id="topbar"></div>
+      <div class="content">
+
+        <div class="scanner-card">
+          <h3>&#9783; Product Search &amp; Barcode Scanner</h3>
+          <p>Search for packaged food products to view nutrition information</p>
+          <div class="scanner-row">
+            <input id="nameInput" type="text" placeholder="Search by product name (e.g., Cheerios, Nutella, Coca-Cola...)" />
+            <button class="btn btn--teal" id="searchBtn">Search</button>
+          </div>
+          <div class="scanner-or">or</div>
+          <div class="scanner-row">
+            <input id="barcodeInput" type="text" placeholder="Enter barcode number (e.g., 7613034626844)" />
+            <button class="btn btn--orange" id="lookupBtn">&#128269; Lookup</button>
+          </div>
+        </div>
+
+        <div class="filter-row">
+          <span>Filter by Nutri-Score:</span>
+          <button class="score-chip active" data-score="">All</button>
+          <button class="score-chip score-a" data-score="A">A</button>
+          <button class="score-chip score-b" data-score="B">B</button>
+          <button class="score-chip score-c" data-score="C">C</button>
+          <button class="score-chip score-d" data-score="D">D</button>
+          <button class="score-chip score-e" data-score="E">E</button>
+        </div>
+
+        <div style="max-width:760px;margin:18px auto 0">
+          <div class="section-title">Browse by Category</div>
+          <div class="cat-chips" id="catChips"></div>
+        </div>
+
+        <div id="productArea">
+          <div class="empty">
+            <div class="icon">&#128230;</div>
+            <b>No products to display</b>
+            <small>Search for a product or browse by category</small>
+          </div>
+        </div>
+
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+  (function () {
+    const { ProductService, FoodLogManager, mountShell, scoreClass } = window.NutriPlan;
+    const products = new ProductService();
+    const logger = new FoodLogManager();
+    mountShell({ active: 'scanner', title: 'Product Scanner', subtitle: 'Search packaged foods by name or barcode' });
+
+    let lastResults = [];
+    let activeScore = '';
+
+    const categories = [
+      { label: 'Breakfast Cereals', tag: 'breakfast-cereals', color: '#f59e0b' },
+      { label: 'Beverages', tag: 'beverages', color: '#2563eb' },
+      { label: 'Snacks', tag: 'snacks', color: '#d946ef' },
+      { label: 'Dairy Products', tag: 'dairies', color: '#0891b2' },
+      { label: 'Fruits', tag: 'fruits', color: '#ef4444' },
+      { label: 'Vegetables', tag: 'vegetables', color: '#16a34a' },
+      { label: 'Breads', tag: 'breads', color: '#b45309' },
+      { label: 'Meats', tag: 'meats', color: '#e11d48' },
+    ];
+    document.querySelector('#catChips').innerHTML = categories.map(c =>
+      `<button class="cat-chip" style="background:${c.color}" data-tag="${c.tag}">&#127860; ${c.label}</button>`).join('');
+
+    function productCard(p) {
+      return `<div class="product-card">
+        ${p.image ? `<img src="${p.image}" alt="${p.name}" />` : `<div style="width:64px;height:64px;border-radius:8px;background:var(--bg);display:grid;place-items:center">&#127869;</div>`}
+        <div style="flex:1">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px">
+            <h4>${p.name}</h4>
+            ${p.grade ? `<span class="score-badge ${scoreClass(p.grade)}">${p.grade}</span>` : ''}
+          </div>
+          <small>${p.brand}</small>
+          <div class="product-nutri">
+            <span>${p.calories} kcal</span><span>P ${p.protein}g</span><span>C ${p.carbs}g</span><span>F ${p.fat}g</span>
+          </div>
+          <button class="btn" style="margin-top:8px;padding:6px 12px;font-size:11px" onclick='logProduct(${JSON.stringify(p).replace(/'/g, "&#39;")})'>+ Log</button>
+        </div>
+      </div>`;
+    }
+
+    window.logProduct = (p) => {
+      logger.add({ name: p.name, type: 'product', calories: p.calories, protein: p.protein, carbs: p.carbs, fat: p.fat });
+      alert(p.name + ' added to your Food Log!');
+    };
+
+    function render() {
+      const area = document.querySelector('#productArea');
+      const filtered = activeScore ? lastResults.filter(p => p.grade === activeScore) : lastResults;
+      if (!filtered.length) {
+        area.innerHTML = `<div class="empty"><div class="icon">&#128230;</div><b>No products to display</b><small>Search for a product or browse by category</small></div>`;
+        return;
+      }
+      area.innerHTML = `<div class="product-grid">${filtered.map(productCard).join('')}</div>`;
+    }
+
+    function loading() { document.querySelector('#productArea').innerHTML = '<div class="loading">Searching products...</div>'; }
+
+    async function runName() {
+      const q = document.querySelector('#nameInput').value.trim(); if (!q) return;
+      loading(); lastResults = await products.searchByName(q); render();
+    }
+    async function runBarcode() {
+      const code = document.querySelector('#barcodeInput').value.trim(); if (!code) return;
+      loading(); const p = await products.byBarcode(code); lastResults = p ? [p] : []; render();
+    }
+
+    document.querySelector('#searchBtn').addEventListener('click', runName);
+    document.querySelector('#nameInput').addEventListener('keydown', e => { if (e.key === 'Enter') runName(); });
+    document.querySelector('#lookupBtn').addEventListener('click', runBarcode);
+    document.querySelector('#barcodeInput').addEventListener('keydown', e => { if (e.key === 'Enter') runBarcode(); });
+
+    document.querySelector('#catChips').addEventListener('click', async (e) => {
+      const btn = e.target.closest('.cat-chip'); if (!btn) return;
+      loading(); lastResults = await products.byCategory(btn.dataset.tag); render();
+    });
+
+    document.querySelector('.filter-row').addEventListener('click', (e) => {
+      const btn = e.target.closest('.score-chip'); if (!btn) return;
+      document.querySelectorAll('.score-chip').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active'); activeScore = btn.dataset.score; render();
+    });
+  })();
+  </script>
+</body>
+</html>

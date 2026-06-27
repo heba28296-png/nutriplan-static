@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NutriPlan - Food Log</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <div id="sidebar"></div>
+    <main class="main">
+      <div class="topbar" id="topbar"></div>
+      <div class="content">
+
+        <div class="foodlog-head">
+          <div>
+            <h3>&#128203; Daily Food Log</h3>
+            <p>Track and monitor your daily nutrition intake</p>
+          </div>
+          <div class="date">
+            <small>Today</small>
+            <div id="todayDate"></div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="panel-title">&#128293; Today's Nutrition</div>
+          <div class="nutri-summary" id="nutriSummary"></div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="panel-title">Logged Items <span class="count" id="loggedCount">0</span></div>
+          <div class="logged-list" id="loggedList"></div>
+        </div>
+
+        <div class="card" style="margin-top:16px">
+          <div class="panel-title">&#128197; Weekly Overview</div>
+          <div class="week" id="weekGrid"></div>
+        </div>
+
+        <div class="summary-cards" id="summaryCards"></div>
+
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+  (function () {
+    const { FoodLogManager, mountShell } = window.NutriPlan;
+    const logger = new FoodLogManager();
+    mountShell({ active: 'log', title: 'Food Log', subtitle: 'Track your daily nutrition and food intake' });
+
+    const goals = { ...logger.defaultGoals, ...logger.goals() };
+    const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+    function render() {
+      const today = logger.today();
+      const totals = logger.totals(today);
+      const now = new Date();
+      document.querySelector('#todayDate').textContent =
+        now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
+
+      // nutrition bars
+      const stats = [
+        { label: 'Calories', val: totals.calories, goal: goals.calories, unit: 'kcal' },
+        { label: 'Protein', val: totals.protein, goal: goals.protein, unit: 'g' },
+        { label: 'Carbs', val: totals.carbs, goal: goals.carbs, unit: 'g' },
+        { label: 'Fat', val: totals.fat, goal: goals.fat, unit: 'g' },
+      ];
+      document.querySelector('#nutriSummary').innerHTML = stats.map(s => {
+        const pct = Math.min(100, Math.round((s.val / s.goal) * 100)) || 0;
+        return `<div class="nutri-stat">
+          <div class="top"><span>${s.label}</span><span>${pct}%</span></div>
+          <div class="nutri-bar"><div style="width:${pct}%"></div></div>
+          <div class="vals">${s.val} ${s.unit} / ${s.goal} ${s.unit}</div>
+        </div>`;
+      }).join('');
+
+      // logged items
+      const list = document.querySelector('#loggedList');
+      document.querySelector('#loggedCount').textContent = today.length;
+      if (!today.length) {
+        list.innerHTML = `<div class="empty"><div class="icon">&#127860;</div><b>No food logged today</b>
+          <small>Start tracking your nutrition by logging meals or scanning products</small>
+          <div style="margin-top:14px;display:flex;gap:8px;justify-content:center">
+            <a class="btn" href="index.html">+ Browse Recipes</a>
+            <a class="btn btn--ghost" href="products.html">&#9783; Scan Product</a>
+          </div></div>`;
+      } else {
+        list.innerHTML = today.map(i => `<div class="logged-item">
+          <div><b style="font-size:13px">${i.name}</b><br><small>${i.type} &bull; ${i.protein}g P &bull; ${i.carbs}g C &bull; ${i.fat}g F</small></div>
+          <div style="display:flex;align-items:center;gap:14px">
+            <b style="font-size:13px">${i.calories} kcal</b>
+            <button class="remove" onclick="removeItem('${i.id}')">Remove</button>
+          </div>
+        </div>`).join('');
+      }
+
+      // weekly overview
+      const week = logger.weekTotals();
+      const todayKey = logger.todayKey();
+      document.querySelector('#weekGrid').innerHTML = week.map(d => {
+        const isToday = d.key === todayKey;
+        return `<div class="week-day ${isToday ? 'today' : ''}">
+          <small>${days[d.date.getDay()]}</small><b>${d.date.getDate()}</b><small>${d.calories} kcal</small></div>`;
+      }).join('');
+
+      // summary cards
+      const weekCals = week.reduce((s, d) => s + d.calories, 0);
+      const avg = Math.round(weekCals / 7);
+      const allWeekItems = week.reduce((s, d) => s + logger.forDate(d.key).length, 0);
+      const daysOnGoal = week.filter(d => d.calories >= goals.calories * 0.8 && d.calories <= goals.calories * 1.2).length;
+      document.querySelector('#summaryCards').innerHTML = `
+        <div class="summary-card"><small>Weekly Average</small><b>${avg} kcal</b></div>
+        <div class="summary-card"><small>Total Items This Week</small><b>${allWeekItems} items</b></div>
+        <div class="summary-card"><small>Days On Goal</small><b>${daysOnGoal} / 7</b></div>`;
+    }
+
+    window.removeItem = (id) => { logger.remove(id); render(); };
+
+    // demo seed if empty (first visit)
+    if (!logger.today().length && !localStorage.getItem('nutriplan_seeded')) {
+      localStorage.setItem('nutriplan_seeded', '1');
+    }
+
+    render();
+  })();
+  </script>
+</body>
+</html>

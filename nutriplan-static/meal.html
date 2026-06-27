@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NutriPlan - Recipe Details</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <div id="sidebar"></div>
+    <main class="main">
+      <div class="topbar" id="topbar"></div>
+      <div class="content">
+        <a class="back-link" href="index.html">&larr; Back to Recipes</a>
+        <div id="mealArea"><div class="loading">Loading recipe...</div></div>
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+  <script>
+  (function () {
+    const { MealService, FoodLogManager, Icons, mountShell } = window.NutriPlan;
+    const meals = new MealService();
+    const logger = new FoodLogManager();
+    mountShell({ active: 'meals', title: 'Recipe Details', subtitle: 'View full recipe information and nutrition facts' });
+
+    const id = new URLSearchParams(location.search).get('id');
+
+    // rough nutrition estimate based on number of ingredients & category
+    function estimateNutrition(meal, ingredients) {
+      const base = ingredients.length * 45;
+      const isMeat = /chicken|beef|lamb|pork|seafood/i.test(meal.strCategory || '');
+      const cal = Math.round(base + (isMeat ? 320 : 180));
+      return {
+        calories: cal,
+        protein: Math.round(cal * (isMeat ? 0.28 : 0.16) / 4),
+        carbs: Math.round(cal * 0.45 / 4),
+        fat: Math.round(cal * 0.30 / 9),
+      };
+    }
+
+    async function load() {
+      const meal = await meals.byId(id);
+      const area = document.querySelector('#mealArea');
+      if (!meal) { area.innerHTML = `<div class="empty"><b>Recipe not found</b></div>`; return; }
+
+      const ingredients = MealService.ingredients(meal);
+      const nut = estimateNutrition(meal, ingredients);
+      const steps = (meal.strInstructions || '').split(/\r?\n/).map(s => s.trim()).filter(s => s.length > 4);
+
+      area.innerHTML = `
+        <div class="meal-hero">
+          <img src="${meal.strMealThumb}" alt="${meal.strMeal}" />
+          <div class="meal-hero__overlay"></div>
+          <div class="meal-hero__info">
+            <div style="display:flex;gap:6px">
+              ${meal.strCategory ? `<span class="badge badge--cat">${meal.strCategory}</span>` : ''}
+              ${meal.strArea ? `<span class="badge badge--area">${meal.strArea}</span>` : ''}
+            </div>
+            <h2>${meal.strMeal}</h2>
+            <div class="meal-hero__stats">
+              <span>${Icons.clock} 30 min</span>
+              <span>${Icons.servings} 4 servings</span>
+              <span>${Icons.flame} ${nut.calories} kcal</span>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn" id="logBtn">+ Log this meal</button>
+          ${meal.strYoutube ? `<a class="btn btn--ghost" target="_blank" href="${meal.strYoutube}">&#9654; Watch video</a>` : ''}
+          ${meal.strSource ? `<a class="btn btn--ghost" target="_blank" href="${meal.strSource}">Source</a>` : ''}
+        </div>
+
+        <div class="meal-grid">
+          <div>
+            <div class="card" style="margin-bottom:18px">
+              <div class="panel-title">&#128203; Ingredients <span class="count">${ingredients.length} items</span></div>
+              <div class="ingredients">
+                ${ingredients.map(i => `<label class="ingredient"><input type="checkbox" /><span><b>${i.measure}</b> ${i.ingredient}</span></label>`).join('')}
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="panel-title">&#128221; Instructions</div>
+              <div class="instructions">
+                ${steps.map((s, idx) => `<div class="step"><div class="num">${idx + 1}</div><p>${s}</p></div>`).join('')}
+              </div>
+            </div>
+          </div>
+
+          <div class="card nutrition-card">
+            <div class="nutri-ring">&#129361;</div>
+            <div style="text-align:center"><b>Nutrition Facts</b><div class="section-sub" style="margin:0">Estimated per serving</div></div>
+            <div class="nutri-rows">
+              <div class="nutri-row"><span>Calories</span><b>${nut.calories} kcal</b></div>
+              <div class="nutri-row"><span>Protein</span><b>${nut.protein} g</b></div>
+              <div class="nutri-row"><span>Carbs</span><b>${nut.carbs} g</b></div>
+              <div class="nutri-row"><span>Fat</span><b>${nut.fat} g</b></div>
+            </div>
+          </div>
+        </div>`;
+
+      document.querySelector('#logBtn').addEventListener('click', () => {
+        logger.add({ name: meal.strMeal, type: 'meal', ...nut });
+        const b = document.querySelector('#logBtn');
+        b.textContent = '\u2713 Added to Food Log';
+        b.disabled = true;
+      });
+    }
+
+    if (!id) {
+      document.querySelector('#mealArea').innerHTML = `<div class="empty"><b>No recipe selected</b><small>Go back and choose a recipe.</small></div>`;
+    } else {
+      load();
+    }
+  })();
+  </script>
+</body>
+</html>
